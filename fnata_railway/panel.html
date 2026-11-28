@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>FNATA Live Panel</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;800&family=Share+Tech+Mono&display=swap');
+:root{
+  --bg:#020509;--bg2:#040912;--bg3:#0a1a2e;--card:#0c1525;
+  --gold:#10b981;--gold2:#34d399;--text:#e2e8f0;--sub:#64748b;
+  --rose:#f43f5e;--sky:#38bdf8;--border:rgba(16,185,129,.25);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Exo 2',sans-serif;min-height:100vh}
+.top{display:flex;align-items:center;gap:16px;padding:14px 20px;background:linear-gradient(90deg,#040912,#0a1a2e);border-bottom:1px solid var(--border)}
+.logo{font-weight:800;font-size:20px;letter-spacing:2px;background:linear-gradient(90deg,#10b981,#38bdf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.stats{display:flex;gap:18px;margin-left:auto;font-family:'Share Tech Mono',monospace;font-size:13px}
+.stat b{color:var(--gold2)}
+.wrap{display:grid;grid-template-columns:280px 1fr;height:calc(100vh - 54px)}
+.side{background:var(--bg2);border-right:1px solid var(--border);padding:16px;overflow-y:auto}
+.main{padding:18px;overflow-y:auto}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h3{font-size:13px;color:var(--gold2);margin-bottom:10px;letter-spacing:1px}
+input,button,select{font-family:inherit;font-size:13px}
+input{width:100%;padding:10px 12px;background:#06101c;border:1px solid var(--border);border-radius:8px;color:var(--text);margin-bottom:8px}
+button{padding:9px 14px;border:none;border-radius:8px;cursor:pointer;font-weight:600;background:var(--gold);color:#022c22}
+button.ghost{background:transparent;border:1px solid var(--border);color:var(--sub)}
+button.danger{background:var(--rose);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:11px;font-family:'Share Tech Mono',monospace}
+.pill.on{background:rgba(16,185,129,.15);color:var(--gold2)}
+.pill.off{background:rgba(244,63,94,.12);color:var(--rose)}
+.device{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px;border-radius:8px;background:#07111f;margin-bottom:8px;border:1px solid transparent}
+.device:hover{border-color:var(--border)}
+.device .meta{font-size:11px;color:var(--sub);font-family:'Share Tech Mono',monospace}
+.tabs{display:flex;gap:6px;margin-bottom:14px}
+.tab{padding:8px 14px;border-radius:8px;background:#06101c;color:var(--sub);cursor:pointer;font-size:12px;font-weight:600}
+.tab.active{background:rgba(16,185,129,.2);color:var(--gold2)}
+.sms-line{padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:13px}
+.sms-line .from{color:var(--sky);font-family:'Share Tech Mono',monospace;font-size:11px}
+.empty{color:var(--sub);font-size:13px;padding:20px;text-align:center}
+.url-item{padding:8px;border-radius:8px;background:#07111f;margin-bottom:6px;cursor:pointer;font-size:12px}
+.url-item.active{outline:1px solid var(--gold)}
+.url-item .u{font-family:'Share Tech Mono',monospace;color:var(--sub);font-size:10px;word-break:break-all}
+@media (max-width:720px){.wrap{grid-template-columns:1fr}.side{border-right:none;border-bottom:1px solid var(--border)}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo">FNATA PANEL</div>
+  <div class="stats">
+    <div>URLS <b id="sUrls">0</b></div>
+    <div>ONLINE <b id="sOn">0</b></div>
+    <div>OFFLINE <b id="sOff">0</b></div>
+    <div>TOTAL <b id="sTot">0</b></div>
+  </div>
+</div>
+<div class="wrap">
+  <div class="side">
+    <div class="card">
+      <h3>ADD FIREBASE URL</h3>
+      <input id="fbUrl" placeholder="https://xxx.firebaseio.com"/>
+      <input id="fbLabel" placeholder="label (optional)"/>
+      <div class="row">
+        <button onclick="addUrl()">SAVE</button>
+        <button class="ghost" onclick="probeAll()">PROBE ALL</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>SAVED URLS</h3>
+      <div id="urlList" class="empty">none yet</div>
+    </div>
+  </div>
+  <div class="main">
+    <div class="tabs">
+      <div class="tab active" data-t="devices" onclick="switchTab(this)">DEVICES</div>
+      <div class="tab" data-t="sms" onclick="switchTab(this)">SMS WATCH</div>
+      <div class="tab" data-t="numbers" onclick="switchTab(this)">NUMBERS</div>
+      <div class="tab" data-t="history" onclick="switchTab(this)">SMS HISTORY</div>
+    </div>
+    <div id="pane-devices">
+      <div class="row" style="margin-bottom:12px">
+        <button onclick="refreshDevices()">REFRESH</button>
+        <button class="ghost" onclick="genNumber()">GENERATE NUMBER (online only)</button>
+      </div>
+      <div id="devList" class="empty">select a url or probe all</div>
+    </div>
+    <div id="pane-sms" style="display:none">
+      <div class="card">
+        <h3>WATCH PATH</h3>
+        <input id="smsPath" value="sms_inbox" placeholder="sms_inbox / messages / SMS"/>
+        <div class="row">
+          <button onclick="toggleWatch(true)">START WATCH</button>
+          <button class="danger" onclick="toggleWatch(false)">STOP</button>
+        </div>
+        <div id="watchStatus" class="meta" style="margin-top:8px;color:var(--sub)"></div>
+      </div>
+      <div id="liveSms" class="empty">waiting for messages…</div>
+    </div>
+    <div id="pane-numbers" style="display:none">
+      <div id="numList" class="empty">no numbers generated</div>
+    </div>
+    <div id="pane-history" style="display:none">
+      <div id="histList" class="empty">empty</div>
+    </div>
+  </div>
+</div>
+<script>
+const STORE = "fnata_panel_v1";
+let state = JSON.parse(localStorage.getItem(STORE) || '{"urls":{},"active":null,"history":[],"numbers":[],"watching":false}');
+let fbApp = null, fbDb = null, watchRef = null;
+
+function save(){ localStorage.setItem(STORE, JSON.stringify(state)); renderUrls(); updateStats(); }
+
+function addUrl(){
+  const url = document.getElementById("fbUrl").value.trim().replace(/\/$/,'');
+  const label = document.getElementById("fbLabel").value.trim() || url.split("//")[1]?.split(".")[0] || "fb";
+  if(!url.includes("firebase")) return alert("need firebase RTDB url");
+  const id = btoa(url).slice(0,12);
+  state.urls[id] = {url, label, online:0, offline:0, lastProbe:0};
+  state.active = id;
+  document.getElementById("fbUrl").value = "";
+  save();
+  probeOne(id);
+}
+
+function renderUrls(){
+  const el = document.getElementById("urlList");
+  const ids = Object.keys(state.urls);
+  if(!ids.length){ el.innerHTML = '<div class="empty">none yet</div>'; return; }
+  el.innerHTML = ids.map(id=>{
+    const u = state.urls[id];
+    return `<div class="url-item ${state.active===id?'active':''}" onclick="selectUrl('${id}')">
+      <div>${u.label} <span class="pill ${u.online>0?'on':'off'}">${u.online} on / ${u.offline} off</span></div>
+      <div class="u">${u.url}</div>
+    </div>`;
+  }).join("");
+}
+
+function selectUrl(id){
+  state.active = id;
+  save();
+  connectFirebase(state.urls[id].url);
+  refreshDevices();
+}
+
+function connectFirebase(url){
+  try{
+    if(fbApp){ firebase.app().delete(); }
+    const config = { databaseURL: url };
+    fbApp = firebase.initializeApp(config, "fnata"+Date.now());
+    fbDb = firebase.database(fbApp);
+  }catch(e){ console.error(e); }
+}
+
+async function probeOne(id){
+  const meta = state.urls[id];
+  if(!meta) return;
+  try{
+    const r = await fetch(meta.url + "/.json");
+    const root = await r.json() || {};
+    const devices = root.devices || root.Device || root.clients || {};
+    let on=0, off=0;
+    const now = Date.now()/1000;
+    Object.values(devices).forEach(d=>{
+      if(!d || typeof d!=="object") return;
+      let last = d.lastSeen || d.ts || d.time || 0;
+      if(last > 1e12) last/=1000;
+      if((now-last)<90 || d.online===true) on++; else off++;
+    });
+    meta.online = on; meta.offline = off; meta.lastProbe = Date.now();
+    save();
+  }catch(e){
+    meta.online = 0; meta.offline = 0;
+    save();
+  }
+}
+
+async function probeAll(){
+  for(const id of Object.keys(state.urls)) await probeOne(id);
+  updateStats();
+  if(state.active) refreshDevices();
+}
+
+function updateStats(){
+  const urls = Object.values(state.urls);
+  document.getElementById("sUrls").textContent = urls.length;
+  const on = urls.reduce((a,u)=>a+(u.online||0),0);
+  const off = urls.reduce((a,u)=>a+(u.offline||0),0);
+  document.getElementById("sOn").textContent = on;
+  document.getElementById("sOff").textContent = off;
+  document.getElementById("sTot").textContent = on+off;
+}
+
+async function refreshDevices(){
+  const el = document.getElementById("devList");
+  if(!state.active || !state.urls[state.active]){
+    el.innerHTML = '<div class="empty">select a url</div>'; return;
+  }
+  const base = state.urls[state.active].url;
+  try{
+    const r = await fetch(base + "/.json");
+    const root = await r.json() || {};
+    const devices = root.devices || root.Device || root.clients || {};
+    const now = Date.now()/1000;
+    const rows = Object.entries(devices).map(([id,d])=>{
+      if(!d || typeof d!=="object") return null;
+      let last = d.lastSeen || d.ts || d.time || 0;
+      if(last > 1e12) last/=1000;
+      const isOn = (now-last)<90 || d.online===true;
+      return `<div class="device">
+        <div>
+          <div>${d.model||d.brand||id.slice(0,10)} <span class="pill ${isOn?'on':'off'}">${isOn?'ONLINE':'OFFLINE'}</span></div>
+          <div class="meta">${id.slice(0,14)} · bat ${d.battery??'?'}% · ${d.ip||''} · ${d.android||''}</div>
+        </div>
+        <div class="row">
+          <button class="ghost" onclick="watchDevice('${id}')">SMS</button>
+        </div>
+      </div>`;
+    }).filter(Boolean);
+    el.innerHTML = rows.length ? rows.join("") : '<div class="empty">no devices</div>';
+    await probeOne(state.active);
+  }catch(e){
+    el.innerHTML = `<div class="empty">fetch failed: ${e.message}</div>`;
+  }
+}
+
+function genNumber(){
+  const urls = Object.values(state.urls);
+  const anyOnline = urls.some(u => (u.online||0) > 0);
+  if(!anyOnline){ alert("no online devices — number gen locked"); return; }
+  const n = "+91" + (6+Math.floor(Math.random()*4)) + Array.from({length:9},()=>Math.floor(Math.random()*10)).join("");
+  state.numbers.unshift({n, ts: new Date().toISOString(), url: state.active});
+  state.numbers = state.numbers.slice(0,50);
+  save();
+  renderNumbers();
+  if(fbDb){
+    fbDb.ref("virtual_numbers/" + n.replace("+","")).set({number:n, ts:Date.now(), status:"fresh"});
+  }
+  alert("generated: " + n);
+}
+
+function renderNumbers(){
+  const el = document.getElementById("numList");
+  if(!state.numbers.length){ el.innerHTML = '<div class="empty">no numbers</div>'; return; }
+  el.innerHTML = state.numbers.map(x=>`
+    <div class="device"><div><b>${x.n}</b><div class="meta">${x.ts}</div></div></div>
+  `).join("");
+}
+
+function toggleWatch(on){
+  state.watching = on;
+  document.getElementById("watchStatus").textContent = on ? "watching…" : "stopped";
+  if(watchRef){ watchRef.off(); watchRef = null; }
+  if(!on || !fbDb) return;
+  const path = document.getElementById("smsPath").value.trim() || "sms_inbox";
+  watchRef = fbDb.ref(path);
+  watchRef.limitToLast(30).on("child_added", snap=>{
+    const m = snap.val() || {};
+    const entry = {
+      id: snap.key,
+      from: m.from || m.address || m.sender || "?",
+      body: m.body || m.text || m.message || "",
+      ts: new Date().toISOString()
+    };
+    state.history.unshift(entry);
+    state.history = state.history.slice(0,200);
+    save();
+    prependSms(entry);
+    renderHistory();
+  });
+}
+
+function prependSms(e){
+  const el = document.getElementById("liveSms");
+  if(el.querySelector(".empty")) el.innerHTML = "";
+  const div = document.createElement("div");
+  div.className = "sms-line";
+  div.innerHTML = `<div class="from">${e.from} · ${e.ts.slice(11,19)}</div><div>${e.body}</div>`;
+  el.prepend(div);
+}
+
+function renderHistory(){
+  const el = document.getElementById("histList");
+  if(!state.history.length){ el.innerHTML = '<div class="empty">empty</div>'; return; }
+  el.innerHTML = state.history.map(e=>`
+    <div class="sms-line"><div class="from">${e.from} · ${e.ts}</div><div>${e.body}</div></div>
+  `).join("");
+}
+
+function switchTab(el){
+  document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+  el.classList.add("active");
+  ["devices","sms","numbers","history"].forEach(p=>{
+    document.getElementById("pane-"+p).style.display = el.dataset.t===p ? "block" : "none";
+  });
+  if(el.dataset.t==="numbers") renderNumbers();
+  if(el.dataset.t==="history") renderHistory();
+}
+
+function watchDevice(id){
+  document.querySelector('.tab[data-t="sms"]').click();
+  document.getElementById("smsPath").value = "devices/" + id + "/sms";
+}
+
+renderUrls();
+updateStats();
+renderNumbers();
+renderHistory();
+if(state.active && state.urls[state.active]){
+  connectFirebase(state.urls[state.active].url);
+  refreshDevices();
+}
+setInterval(probeAll, 45000);
+</script>
+</body>
+</html>
